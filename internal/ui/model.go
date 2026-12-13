@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -9,13 +10,13 @@ import (
 var tabs = []string{"Search", "Sources", "History", "Settings"}
 
 type Model struct {
-	query      string
-	activeTab  int
-	width      int
-	height     int
-	loading    bool
-	status     string
-	theme      theme
+	query     string
+	activeTab int
+	width     int
+	height    int
+	loading   bool
+	status    string
+	theme     theme
 }
 
 func New() Model {
@@ -44,8 +45,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "shift+tab", "left":
 			m.activeTab = (m.activeTab - 1 + len(tabs)) % len(tabs)
 		case "backspace":
-			if len(m.query) > 0 {
-				m.query = m.query[:len(m.query)-1]
+			runes := []rune(m.query)
+			if len(runes) > 0 {
+				m.query = string(runes[:len(runes)-1])
 			}
 		case "enter":
 			if strings.TrimSpace(m.query) == "" {
@@ -54,8 +56,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Search pipeline is not connected yet"
 			}
 		default:
-			if len(key) == 1 && key >= " " && key <= "~" {
-				m.query += key
+			if text := msg.Key().Text; text != "" && utf8.ValidString(text) {
+				m.query += text
 			}
 		}
 	}

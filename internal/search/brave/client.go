@@ -3,7 +3,6 @@ package brave
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,17 +20,6 @@ const (
 	maxQueryWords  = 75
 	resultCount    = 10
 	maxResponse    = 4 << 20
-)
-
-// Sentinel errors let callers distinguish common setup and API failures.
-var (
-	ErrMissingAPIKey   = errors.New("Brave Search API key is missing")
-	ErrInvalidQuery    = errors.New("search query is invalid")
-	ErrInvalidAPIKey   = errors.New("Brave Search rejected the API key")
-	ErrAccessDenied    = errors.New("Brave Search access is forbidden")
-	ErrRateLimited     = errors.New("Brave Search rate limit or quota reached")
-	ErrServiceFailure  = errors.New("Brave Search service error")
-	ErrUnexpectedReply = errors.New("Brave Search returned an unexpected response")
 )
 
 // Client searches the Brave web index.
@@ -58,10 +46,10 @@ func (c *Client) Name() string { return "Brave Search" }
 func (c *Client) Search(ctx context.Context, query string) ([]search.Result, error) {
 	query = strings.TrimSpace(query)
 	if c.apiKey == "" {
-		return nil, ErrMissingAPIKey
+		return nil, search.ErrMissingAPIKey
 	}
 	if query == "" || !utf8.ValidString(query) || utf8.RuneCountInString(query) > maxQueryLength || len(strings.Fields(query)) > maxQueryWords {
-		return nil, ErrInvalidQuery
+		return nil, search.ErrInvalidQuery
 	}
 
 	u, err := url.Parse(endpoint)
@@ -95,16 +83,16 @@ func (c *Client) Search(ctx context.Context, query string) ([]search.Result, err
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		switch resp.StatusCode {
 		case http.StatusUnauthorized, http.StatusUnprocessableEntity:
-			return nil, ErrInvalidAPIKey
+			return nil, search.ErrInvalidAPIKey
 		case http.StatusForbidden:
-			return nil, ErrAccessDenied
+			return nil, search.ErrAccessDenied
 		case http.StatusTooManyRequests:
-			return nil, ErrRateLimited
+			return nil, search.ErrRateLimited
 		default:
 			if resp.StatusCode >= http.StatusInternalServerError {
-				return nil, ErrServiceFailure
+				return nil, search.ErrServiceFailure
 			}
-			return nil, fmt.Errorf("%w (HTTP %d)", ErrUnexpectedReply, resp.StatusCode)
+			return nil, fmt.Errorf("%w (HTTP %d)", search.ErrUnexpectedReply, resp.StatusCode)
 		}
 	}
 
@@ -120,7 +108,7 @@ func (c *Client) Search(ctx context.Context, query string) ([]search.Result, err
 
 	decoder := json.NewDecoder(io.LimitReader(resp.Body, maxResponse))
 	if err := decoder.Decode(&payload); err != nil {
-		return nil, fmt.Errorf("decode Brave Search response: %w", ErrUnexpectedReply)
+		return nil, fmt.Errorf("decode Brave Search response: %w", search.ErrUnexpectedReply)
 	}
 
 	results := make([]search.Result, 0, len(payload.Web.Results))

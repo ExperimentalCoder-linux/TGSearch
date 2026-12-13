@@ -14,6 +14,17 @@ Stage 2 connects the Search tab to the Brave Search Web API. AI answers, secure 
 - A terminal with Unicode support
 - An active Brave Search API plan and API key
 
+## Clone the development branch
+
+This repository uses Git's SHA-256 object format. Tell Git to initialise the clone with that format:
+
+```bash
+git -c init.defaultObjectFormat=sha256 clone --branch stage-1-tui-foundation https://github.com/ExperimentalCoder-linux/TGSearch.git
+cd TGSearch
+```
+
+The setting applies to this clone command only; it does not change the format of your other repositories. Git documents `init.defaultObjectFormat` as the setting for new repositories.
+
 ## Build
 
 ```bash

@@ -4,17 +4,42 @@ A full-screen, terminal-first search workspace for Linux, built with Go, Bubble 
 
 ## Current status
 
-**Stages 1 and 2 are implemented on the development branch.** TGSearch runs in the terminal's alternate screen, so it uses the full terminal window and restores the normal shell screen when it exits.
+Stages 1–3 are implemented on the development branch. TGSearch runs in the terminal's alternate screen, so it uses the full terminal window and restores the normal shell screen when it exits.
 
 Search uses Google's Gemini API with its built-in Google Search grounding tool. A single Gemini API key powers grounded web research and the generated answer. TGSearch does not require a Brave API key.
 
-AI responses and their source citations are displayed in the terminal. Persistent credentials, search history, and settings are not implemented yet.
+The Gemini key is stored in the Linux desktop Secret Service through D-Bus. It is not saved to a project file or supplied through a persistent environment variable.
 
 ## Requirements
 
 - Go 1.26 or newer
 - A terminal with Unicode support
+- GNOME Keyring or another Secret Service provider
 - A Gemini API key from [Google AI Studio](https://aistudio.google.com/api-keys)
+
+## Install on Arch Linux
+
+```bash
+sudo pacman -S go git gnome-keyring libsecret seahorse
+```
+
+GNOME Keyring provides the Secret Service D-Bus implementation; `libsecret` provides the `secret-tool` diagnostic utility and Seahorse provides a graphical keyring manager.
+
+The gnome-keyring package includes systemd user service and socket units. SDDM normally integrates with GNOME Keyring's PAM module. If you use a different login route, consult the ArchWiki setup notes before changing PAM configuration.
+
+Check the user service:
+
+```bash
+systemctl --user status gnome-keyring-daemon.service
+```
+
+If the service is not running, start it:
+
+```bash
+systemctl --user start gnome-keyring-daemon.service
+```
+
+If the default `login` keyring collection does not exist, open Seahorse and create a password keyring named `login`.
 
 ## Clone the development branch
 
@@ -25,7 +50,7 @@ git -c init.defaultObjectFormat=sha256 clone --branch stage-1-tui-foundation htt
 cd TGSearch
 ```
 
-The setting applies to this clone command only; it does not change the format of your other repositories. Git documents `init.defaultObjectFormat` as the setting for new repositories.
+The setting applies to this clone command only; it does not change the format of your other repositories.
 
 ## Build
 
@@ -42,24 +67,37 @@ go build -o tgsearch ./cmd/tgsearch
 4. Select an existing Google Cloud project or create one through AI Studio.
 5. Copy the key and keep it private.
 
-Google's current getting-started guide explains key creation and API usage: [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/get-started).
+See Google's [Gemini API getting-started guide](https://ai.google.dev/gemini-api/docs/get-started).
 
-## Run on Fish shell
+## Save your key securely
 
-The key is requested without echoing it and is passed only to the TGSearch process. It is not written into the repository or a configuration file.
+Run:
 
-```fish
-read -s -P "Gemini API key: " GEMINI_API_KEY
-echo
-env GEMINI_API_KEY="$GEMINI_API_KEY" ./tgsearch
-set -e GEMINI_API_KEY
+```bash
+./tgsearch auth set
 ```
 
-To run directly from source, replace `./tgsearch` with:
+TGSearch prompts for the key with terminal echo disabled, then stores it in Secret Service.
 
-```fish
-env GEMINI_API_KEY="$GEMINI_API_KEY" go run ./cmd/tgsearch
+Check that a credential is available:
+
+```bash
+./tgsearch auth status
 ```
+
+Start TGSearch:
+
+```bash
+./tgsearch
+```
+
+Remove the saved key from this device:
+
+```bash
+./tgsearch auth remove
+```
+
+Removing a local copy does not revoke the key at Google. Revoke or rotate it in [Google AI Studio](https://aistudio.google.com/api-keys) when needed.
 
 ## Search behavior
 
@@ -71,7 +109,7 @@ env GEMINI_API_KEY="$GEMINI_API_KEY" go run ./cmd/tgsearch
 - Applies a 60-second HTTP timeout and a 75-second UI request deadline.
 - Does not fabricate results when credentials are missing or the API fails.
 
-Google Search grounding usage, model availability, and rate limits depend on the Gemini API tier and model. Check [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) before using it heavily.
+Model availability, Google Search grounding, and usage costs depend on the Gemini API project and tier. Check [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing).
 
 ## Controls
 
@@ -88,16 +126,20 @@ Google Search grounding usage, model availability, and rate limits depend on the
 
 1. Full-screen terminal interface and navigation
 2. Gemini API with Google Search grounding
-3. Linux Secret Service credential storage
+3. Linux Secret Service credential storage and auth commands
 4. Improved AI response controls and source navigation
 5. SQLite search history and settings
 6. Packaging, accessibility, and broader automated tests
 
 ## Security
 
-Stage 2 reads `GEMINI_API_KEY` from the process environment. TGSearch does not save it, add it to the request URL, or include it in error messages. Use the hidden Fish prompt above rather than placing the key directly in a shell command.
+- Credentials are stored in the user's Secret Service collection.
+- The API key is read only when TGSearch starts and is sent in the `x-goog-api-key` HTTPS header.
+- The key is never written to SQLite, config files, logs, request URLs, or source code.
+- The auth command reads the key without terminal echo.
+- Gemini requests set `store: false`; this disables server-side interaction history storage, but does not change Google's general API data processing terms.
 
-The request sends the key in the `x-goog-api-key` HTTPS header and sets `store: false` on each interaction. Stage 3 will move local credential storage to Linux Secret Service. See [AUTHENTICATION.md](docs/AUTHENTICATION.md).
+See [AUTHENTICATION.md](docs/AUTHENTICATION.md) for the request and storage design.
 
 ## License
 

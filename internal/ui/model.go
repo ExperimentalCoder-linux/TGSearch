@@ -11,7 +11,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/ExperimentalCoder-linux/TGSearch/internal/search"
-	"github.com/ExperimentalCoder-linux/TGSearch/internal/search/brave"
 )
 
 var tabs = []string{"Search", "Sources", "History", "Settings"}
@@ -141,17 +140,17 @@ func runSearch(provider search.Provider, query string) tea.Cmd {
 
 func friendlySearchError(err error) string {
 	switch {
-	case errors.Is(err, brave.ErrMissingAPIKey):
+	case errors.Is(err, search.ErrMissingAPIKey):
 		return "Missing BRAVE_API_KEY. See README setup."
-	case errors.Is(err, brave.ErrInvalidAPIKey):
+	case errors.Is(err, search.ErrInvalidAPIKey):
 		return "Brave rejected the API key. Check it and try again."
-	case errors.Is(err, brave.ErrAccessDenied):
+	case errors.Is(err, search.ErrAccessDenied):
 		return "Brave denied access. Check your API plan and key."
-	case errors.Is(err, brave.ErrRateLimited):
+	case errors.Is(err, search.ErrRateLimited):
 		return "Brave rate limit or quota reached."
-	case errors.Is(err, brave.ErrServiceFailure):
+	case errors.Is(err, search.ErrServiceFailure):
 		return "Brave Search is temporarily unavailable."
-	case errors.Is(err, brave.ErrInvalidQuery):
+	case errors.Is(err, search.ErrInvalidQuery):
 		return "The query is too long or contains invalid text."
 	default:
 		return "Search failed: " + err.Error()

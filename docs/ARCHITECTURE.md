@@ -5,9 +5,9 @@
 ```text
 cmd/tgsearch
     |
-    +-- reads BRAVE_API_KEY
+    +-- reads GEMINI_API_KEY
     |
-    +-- creates Brave Search provider
+    +-- creates Gemini search provider
     |
     +-- starts Bubble Tea v2 program
              |
@@ -17,9 +17,11 @@ cmd/tgsearch
              |             |
              |             +-- search.Provider interface
              |                     |
-             |                     +-- Brave HTTP client
+             |                     +-- Gemini HTTP client
              |                             |
-             |                             +-- Brave Search Web API
+             |                             +-- Gemini Interactions API
+             |                                     |
+             |                                     +-- Google Search tool
              |
              +-- Sources tab
              +-- History tab
@@ -32,14 +34,20 @@ cmd/tgsearch
 | --- | --- |
 | `cmd/tgsearch` | Process startup and dependency wiring |
 | `internal/ui` | Bubble Tea model, keyboard handling, rendering, and UI state |
-| `internal/search` | Provider interface and normalized search result |
-| `internal/search/brave` | Brave API request, response parsing, and error mapping |
+| `internal/search` | Provider interface, grounded response, and citation types |
+| `internal/search/gemini` | Gemini Interactions API request, Google Search tool configuration, response parsing, and error mapping |
 
 ## Search provider contract
 
-The application UI depends on the provider interface rather than an individual vendor. A new provider can implement the same `Name` and `Search` methods and be injected during startup.
+The UI depends on the provider interface rather than a specific vendor. A search-capable provider implements the `Name` and `Search` methods and can be injected during startup.
 
 The provider accepts a context so callers can enforce a deadline and cancel work. Network requests do not run inside the UI update loop; Bubble Tea commands perform them asynchronously and return a message to update the model.
+
+## Gemini and Google Search
+
+TGSearch calls the Gemini Interactions API with the `google_search` tool enabled. Gemini performs the web search and returns a generated answer together with citation annotations. TGSearch displays those citations as source links.
+
+The request sets `store: false` so the interaction is stateless and is not retained as server-side interaction history.
 
 ## Full-screen terminal behavior
 
@@ -47,8 +55,8 @@ The UI returns a Bubble Tea view with `AltScreen` enabled. This uses the termina
 
 ## Current limitations
 
-- Brave Search is the only implemented search provider.
-- Credentials currently come from `BRAVE_API_KEY`; Secret Service arrives in Stage 3.
-- Results are held in memory and are not persisted.
-- The AI response pipeline is not implemented.
-- Result selection is visual only; opening a result is not yet wired.
+- Gemini 3.8 Flash with Google Search grounding is the only implemented provider.
+- Credentials currently come from `GEMINI_API_KEY`; Secret Service arrives in Stage 3.
+- Search history is not persisted.
+- Source selection is visual only; opening a selected source from inside the UI is not yet wired.
+- Google Search grounding availability and price depend on model and API tier.

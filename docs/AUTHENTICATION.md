@@ -1,70 +1,73 @@
-# Authentication design
+# Authentication and credential storage
 
-## Current implementation status
+## Current implementation
 
-Stage 2 authenticates to the Gemini API using the `GEMINI_API_KEY` process environment variable. TGSearch does not persist this value. Linux Secret Service integration is planned for Stage 3.
+TGSearch uses one Gemini API key for the Gemini model and its built-in Google Search grounding tool. It does not use a Brave Search API key.
 
-## How to obtain the key
+On Linux, the key is stored in the user's Secret Service collection through D-Bus using `github.com/zalando/go-keyring`.
 
-1. Sign in to [Google AI Studio](https://aistudio.google.com/api-keys).
-2. Select **Create API key**.
-3. Select an existing project or create a project in AI Studio.
-4. Copy the generated Gemini API key.
+## Commands
 
-See Google's [Gemini API getting-started guide](https://ai.google.dev/gemini-api/docs/get-started).
+- `tgsearch auth set`: read a key with terminal echo disabled and save it to Secret Service.
+- `tgsearch auth status`: report whether a key is stored without displaying it.
+- `tgsearch auth remove`: delete the local key from Secret Service.
 
-## Current request flow
+The terminal input helper opens `/dev/tty` and uses `golang.org/x/term.ReadPassword`. This avoids echoing the key and works even when standard input is redirected.
 
-1. The user creates a Gemini API key in Google AI Studio.
-2. The user enters the key at a hidden shell prompt and launches TGSearch with the variable set only for that process.
-3. Application startup reads `GEMINI_API_KEY` from the environment.
-4. The Gemini client sends an HTTPS POST request to `https://generativelanguage.googleapis.com/v1beta/interactions`.
-5. The key is sent in the `x-goog-api-key` HTTP header.
-6. The request selects `gemini-3.8-flash` and enables the built-in `google_search` tool.
-7. The request sets `store: false` to ask for a stateless interaction that is not retained as server-side conversation history.
-8. Gemini performs Google Search grounding and returns model output steps containing text and URL citation annotations.
-9. TGSearch extracts the answer and unique HTTP/HTTPS source URLs for display in the terminal.
+## Storage identifiers
 
-## Components
+The Secret Service item uses:
 
-- **Search provider interface:** provider-neutral `Search(ctx, query)` contract and normalized response/citation types.
-- **Gemini client:** validates input, builds the Interactions API request, adds Google Search, attaches the API key, enforces an HTTP timeout, and parses grounded text and citations.
-- **Application startup:** reads `GEMINI_API_KEY` and injects the provider into the UI.
-- **UI:** shows the Gemini answer, source citations, request status, and common API errors.
-- **GitHub Actions:** runs unit tests and static analysis without requiring a real API key.
+- Service: `com.experimentalcoder.TGSearch`
+- Account: `gemini-api-key`
 
-## Current credential handling
+These identify the item in the keyring. The API key itself is the secret value.
 
-- The key is read from the process environment.
-- It is not stored in SQLite, config files, logs, request URLs, or source code.
-- The client sends it only in the `x-goog-api-key` HTTPS header.
-- Error handling does not print the provider response body or authentication header.
-- The recommended Fish setup uses hidden input and scopes the variable to the application process.
-- Requests set `store: false` to avoid retaining each interaction as server-side conversation history.
+## Startup and request flow
 
-Environment variables are a temporary development mechanism, not the final credential vault. Other processes launched with the same environment may inherit the variable, and a privileged local process may be able to inspect process environments.
+1. TGSearch opens the user's Secret Service collection through the session D-Bus.
+2. It retrieves the Gemini API key using the fixed service and account identifiers.
+3. If no key exists, the TUI displays the `tgsearch auth set` instruction.
+4. The Gemini provider receives the key in memory.
+5. The provider sends an HTTPS POST to `https://generativelanguage.googleapis.com/v1beta/interactions`.
+6. The key is sent in the `x-goog-api-key` HTTP header.
+7. The request enables the `google_search` tool and sets `store: false`.
+8. Gemini returns generated text and URL citation annotations, which TGSearch displays.
 
-## Stage 3 target design
+## Credential handling
 
-- **Auth manager:** provider-neutral interface for storing, retrieving, validating, and deleting credentials.
-- **Secret Service backend:** Linux desktop secret storage, accessed through the Secret Service API.
-- **Provider adapters:** attach credentials using each provider's documented authentication scheme.
-- **Configuration:** stores non-secret preferences only, such as selected providers and model identifiers.
+- The key is not stored in the repository, environment variables, ordinary config files, or SQLite.
+- The key is not printed by `auth set`, `auth status`, or application logs.
+- The key is only read into memory at startup and supplied to the HTTPS API request.
+- The command zeroes the temporary byte buffer after saving. Go strings and garbage-collected copies cannot be guaranteed to be erased immediately from process memory.
+- `auth remove` deletes the local Secret Service entry only. It does not revoke the key at Google.
+- `store: false` requests stateless Interactions API processing and disables server-side interaction-history storage. It does not replace reviewing Google's API data handling terms.
 
-## Security requirements
+## Linux dependencies
 
-- Never commit credentials or include them in example configuration files.
-- Never store API keys in SQLite or ordinary application settings.
-- Never print keys in terminal output, logs, errors, or debug traces.
-- Use HTTPS and provider-specific documented authentication headers.
-- Avoid logging request headers and redact sensitive error details.
-- Clearly distinguish local credential deletion from provider-side key revocation.
+- GNOME Keyring implements the freedesktop Secret Service D-Bus API.
+- `libsecret` includes `secret-tool` for diagnostics.
+- Seahorse can inspect the keyring and create the default `login` collection.
+
+On Arch Linux:
+
+```bash
+sudo pacman -S gnome-keyring libsecret seahorse
+systemctl --user status gnome-keyring-daemon.service
+```
+
+The ArchWiki notes that GNOME Keyring normally starts through a systemd user service and that SDDM has the required PAM integration in a standard setup.
+
+## Tests
+
+Tests inject an in-memory backend. They do not require a running D-Bus session, real keyring, or real Gemini API key.
 
 ## References
 
 - [Google AI Studio API keys](https://aistudio.google.com/api-keys)
 - [Gemini API getting started](https://ai.google.dev/gemini-api/docs/get-started)
 - [Google Search grounding](https://ai.google.dev/gemini-api/docs/google-search)
-- [Gemini Interactions API streaming and response format](https://ai.google.dev/gemini-api/docs/streaming)
-- [Secret Service API specification](https://specifications.freedesktop.org/secret-service/latest/)
-- [Go keyring library](https://github.com/zalando/go-keyring)
+- [Gemini Interactions API](https://ai.google.dev/api/interactions)
+- [go-keyring](https://github.com/zalando/go-keyring)
+- [Go terminal password input](https://pkg.go.dev/golang.org/x/term#ReadPassword)
+- [ArchWiki: GNOME Keyring](https://wiki.archlinux.org/title/GNOME/Keyring)

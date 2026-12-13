@@ -16,29 +16,29 @@ import (
 var tabs = []string{"Search", "Sources", "History", "Settings"}
 
 type searchFinishedMsg struct {
-	query   string
-	results []search.Result
-	err     error
+	query    string
+	response search.Response
+	err      error
 }
 
 type Model struct {
-	provider      search.Provider
-	query         string
-	lastQuery     string
-	results       []search.Result
-	selected      int
-	activeTab     int
-	width         int
-	height        int
-	loading       bool
-	status        string
-	theme         theme
+	provider  search.Provider
+	query     string
+	lastQuery string
+	response  search.Response
+	selected  int
+	activeTab int
+	width     int
+	height    int
+	loading   bool
+	status    string
+	theme     theme
 }
 
 func New(provider search.Provider) Model {
 	status := "Ready"
 	if provider == nil {
-		status = "Brave Search needs BRAVE_API_KEY"
+		status = "Gemini needs GEMINI_API_KEY"
 	} else {
 		status = provider.Name() + " ready"
 	}
@@ -64,16 +64,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.lastQuery = msg.query
 		if msg.err != nil {
 			m.status = friendlySearchError(msg.err)
-			m.results = nil
+			m.response = search.Response{}
 			m.selected = 0
 			return m, nil
 		}
-		m.results = msg.results
+		m.response = msg.response
 		m.selected = 0
-		if len(m.results) == 0 {
-			m.status = "No web results found"
+		if len(m.response.Citations) == 0 {
+			m.status = "Gemini answered · no web citations returned"
 		} else {
-			m.status = fmt.Sprintf("%d results from Brave Search", len(m.results))
+			m.status = fmt.Sprintf("Gemini answered · %d Google sources", len(m.response.Citations))
 		}
 	case tea.KeyPressMsg:
 		key := msg.String()
@@ -89,16 +89,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.selected--
 			}
 		case "down":
-			if m.selected < len(m.results)-1 {
+			if m.selected < len(m.response.Citations)-1 {
 				m.selected++
 			}
 		case "ctrl+u":
 			m.query = ""
 		case "ctrl+l":
-			m.results = nil
+			m.response = search.Response{}
 			m.lastQuery = ""
 			m.selected = 0
-			m.status = "Search results cleared"
+			m.status = "Search response cleared"
 		case "backspace":
 			runes := []rune(m.query)
 			if len(runes) > 0 {
@@ -113,11 +113,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.provider == nil {
-				m.status = "Set BRAVE_API_KEY before starting TGSearch"
+				m.status = "Set GEMINI_API_KEY before starting TGSearch"
 				return m, nil
 			}
 			m.loading = true
-			m.status = "Searching Brave Search..."
+			m.status = "Searching Google · asking Gemini..."
 			return m, runSearch(m.provider, m.query)
 		default:
 			if text := msg.Key().Text; text != "" && utf8.ValidString(text) {
@@ -130,26 +130,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func runSearch(provider search.Provider, query string) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 		defer cancel()
 
-		results, err := provider.Search(ctx, query)
-		return searchFinishedMsg{query: query, results: results, err: err}
+		response, err := provider.Search(ctx, query)
+		return searchFinishedMsg{query: query, response: response, err: err}
 	}
 }
 
 func friendlySearchError(err error) string {
 	switch {
 	case errors.Is(err, search.ErrMissingAPIKey):
-		return "Missing BRAVE_API_KEY. See README setup."
+		return "Missing GEMINI_API_KEY. See README setup."
 	case errors.Is(err, search.ErrInvalidAPIKey):
-		return "Brave rejected the API key. Check it and try again."
+		return "Google rejected the API key. Check AI Studio."
 	case errors.Is(err, search.ErrAccessDenied):
-		return "Brave denied access. Check your API plan and key."
+		return "Google denied access. Check project and API access."
 	case errors.Is(err, search.ErrRateLimited):
-		return "Brave rate limit or quota reached."
+		return "Gemini quota or rate limit reached."
 	case errors.Is(err, search.ErrServiceFailure):
-		return "Brave Search is temporarily unavailable."
+		return "Gemini is temporarily unavailable."
 	case errors.Is(err, search.ErrInvalidQuery):
 		return "The query is too long or contains invalid text."
 	default:
@@ -165,7 +165,7 @@ func (m Model) View() tea.View {
 	contentWidth := max(28, width-8)
 
 	logo := t.accent.Bold(true).Render("TG") + t.text.Bold(true).Render("SEARCH")
-	tagline := t.muted.Render("TERMINAL SEARCH WORKSPACE")
+	tagline := t.muted.Render("GOOGLE SEARCH · GEMINI")
 	b.WriteString(logo + "  " + tagline + "\n\n")
 
 	for i, tab := range tabs {
@@ -182,8 +182,8 @@ func (m Model) View() tea.View {
 
 	switch m.activeTab {
 	case 0:
-		b.WriteString(t.text.Bold(true).Render("Search the web. Think with context.") + "\n")
-		b.WriteString(t.muted.Render("Brave Search · web index · South Africa region") + "\n\n")
+		b.WriteString(t.text.Bold(true).Render("Search the web. Get an AI-grounded answer.") + "\n")
+		b.WriteString(t.muted.Render("Gemini 3.8 Flash · Google Search grounding") + "\n\n")
 
 		prompt := t.accent.Bold(true).Render("› ")
 		query := m.query
@@ -199,53 +199,67 @@ func (m Model) View() tea.View {
 		b.WriteString(input.Render(prompt + query + "  " + t.accent.Render("▍")))
 		b.WriteString("\n\n")
 
-		if m.loading {
-			b.WriteString(t.accent.Render("◌ Searching Brave Search...") + "\n")
-		} else if m.lastQuery != "" {
+		switch {
+		case m.loading:
+			b.WriteString(t.accent.Render("◌ Searching Google and generating an answer...") + "\n")
+		case m.lastQuery != "":
 			b.WriteString(t.muted.Render("Results for: ") + t.text.Render(m.lastQuery) + "\n\n")
-			if len(m.results) == 0 {
-				b.WriteString(t.muted.Render("No results to display."))
-			} else {
-				maxVisible := max(1, (height-15)/4)
-				for i, result := range m.results {
+			if m.response.Answer == "" {
+				b.WriteString(t.muted.Render("No answer to display."))
+				break
+			}
+
+			b.WriteString(t.text.Render(lipgloss.NewStyle().Width(contentWidth).Render(m.response.Answer)))
+			b.WriteString("\n\n")
+			if len(m.response.Citations) > 0 {
+				b.WriteString(t.accent.Bold(true).Render("SOURCES") + "\n")
+				maxVisible := max(1, min(len(m.response.Citations), (height-18)/2))
+				for i, citation := range m.response.Citations {
 					if i >= maxVisible {
-						b.WriteString(t.muted.Render(fmt.Sprintf("\n... %d more results. Increase terminal height to see more.", len(m.results)-i)))
+						b.WriteString(t.muted.Render(fmt.Sprintf("... %d more sources", len(m.response.Citations)-i)) + "\n")
 						break
 					}
 					marker := t.muted.Render("  ")
-					titleStyle := t.text.Bold(true)
+					titleStyle := t.text
 					if i == m.selected {
 						marker = t.accent.Bold(true).Render("› ")
 						titleStyle = t.accent.Bold(true)
 					}
-					b.WriteString(marker + titleStyle.Render(fmt.Sprintf("%d. %s", i+1, result.Title)) + "\n")
-					b.WriteString("   " + t.muted.Render(result.Domain+"  "+result.URL) + "\n")
-					description := strings.TrimSpace(result.Description)
-					if description != "" {
-						b.WriteString("   " + lipgloss.NewStyle().Width(contentWidth-3).Render(t.text.Render(description)) + "\n")
-					}
-					b.WriteString("\n")
+					b.WriteString(marker + titleStyle.Render(fmt.Sprintf("%d. %s", i+1, citation.Title)) + "\n")
+					b.WriteString("   " + t.muted.Render(citation.URL) + "\n")
 				}
+			} else {
+				b.WriteString(t.muted.Render("Gemini did not return source citations for this answer."))
 			}
-		} else {
-			b.WriteString(t.muted.Render("Enter a query to search the web. Results will appear here."))
+		default:
+			b.WriteString(t.muted.Render("Enter a query to search Google and get a cited Gemini response."))
 		}
 	case 1:
-		b.WriteString(t.text.Bold(true).Render("Connected sources") + "\n\n")
+		b.WriteString(t.text.Bold(true).Render("Google Search sources") + "\n\n")
 		if m.provider == nil {
-			b.WriteString(t.muted.Render("Brave Search  ·  Not configured") + "\n")
-			b.WriteString(t.muted.Render("Set BRAVE_API_KEY in your shell before starting TGSearch."))
+			b.WriteString(t.muted.Render("Gemini · Not configured") + "\n")
+			b.WriteString(t.muted.Render("Set GEMINI_API_KEY before starting TGSearch."))
 		} else {
-			b.WriteString(t.success.Render("● ") + t.text.Render(m.provider.Name()+"  ·  Ready"))
-			b.WriteString("\n" + t.muted.Render("Uses the key supplied through BRAVE_API_KEY. It is not saved by TGSearch."))
+			b.WriteString(t.success.Render("● ") + t.text.Render(m.provider.Name()+" · Ready"))
+			b.WriteString("\n" + t.muted.Render("Google Search runs as a built-in Gemini tool."))
+			b.WriteString("\n" + t.muted.Render("Source links are extracted from Gemini's citation annotations."))
+		}
+		if len(m.response.Citations) > 0 {
+			b.WriteString("\n\n" + t.accent.Bold(true).Render("CURRENT RESPONSE SOURCES") + "\n")
+			for i, citation := range m.response.Citations {
+				b.WriteString(fmt.Sprintf("%d. %s\n", i+1, t.text.Render(citation.Title)))
+				b.WriteString("   " + t.muted.Render(citation.URL) + "\n")
+			}
 		}
 	case 2:
 		b.WriteString(t.text.Bold(true).Render("Search history") + "\n\n")
 		b.WriteString(t.muted.Render("History storage is planned for a later stage."))
 	case 3:
 		b.WriteString(t.text.Bold(true).Render("Settings") + "\n\n")
-		b.WriteString(t.muted.Render("Current provider: Brave Search"))
-		b.WriteString("\n" + t.muted.Render("Credential source: BRAVE_API_KEY environment variable"))
+		b.WriteString(t.muted.Render("AI provider: Google Gemini"))
+		b.WriteString("\n" + t.muted.Render("Search provider: Google Search grounding"))
+		b.WriteString("\n" + t.muted.Render("Credential source: GEMINI_API_KEY environment variable"))
+		b.WriteString("\n" + t.muted.Render("Model: gemini-3.8-flash"))
 		b.WriteString("\n" + t.muted.Render("Persistent Secret Service integration is planned for Stage 3."))
 	}
 
@@ -254,11 +268,11 @@ func (m Model) View() tea.View {
 	b.WriteString("\n")
 	status := m.status
 	if m.loading {
-		status = "Searching Brave Search..."
+		status = "Searching Google · asking Gemini..."
 	}
 	b.WriteString(t.success.Render("● ") + t.muted.Render(status))
 	b.WriteString("\n")
-	b.WriteString(t.muted.Render("tab/←→ sections   enter search   ↑/↓ select   ctrl+u clear query   ctrl+l clear results   esc quit"))
+	b.WriteString(t.muted.Render("tab/←→ sections   enter search   ↑/↓ sources   ctrl+u clear query   ctrl+l clear response   esc quit"))
 
 	frame := lipgloss.NewStyle().
 		Width(width).
@@ -266,6 +280,6 @@ func (m Model) View() tea.View {
 		Background(lipgloss.Color("#07151D"))
 	view := tea.NewView(frame.Render(b.String()))
 	view.AltScreen = true
-	view.WindowTitle = "TGSearch · Terminal Search Workspace"
+	view.WindowTitle = "TGSearch · Google Search with Gemini"
 	return view
 }

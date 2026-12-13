@@ -38,7 +38,7 @@ type Model struct {
 func New(provider search.Provider) Model {
 	status := "Ready"
 	if provider == nil {
-		status = "Gemini needs GEMINI_API_KEY"
+		status = "No Gemini key saved. Run: tgsearch auth set"
 	} else {
 		status = provider.Name() + " ready"
 	}
@@ -51,6 +51,14 @@ func New(provider search.Provider) Model {
 		status:    status,
 		theme:     newTheme(),
 	}
+}
+
+func NewWithStatus(provider search.Provider, startupStatus string) Model {
+	m := New(provider)
+	if startupStatus != "" {
+		m.status = startupStatus
+	}
+	return m
 }
 
 func (m Model) Init() tea.Cmd { return nil }
@@ -113,7 +121,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.provider == nil {
-				m.status = "Set GEMINI_API_KEY before starting TGSearch"
+				m.status = "Run: tgsearch auth set"
 				return m, nil
 			}
 			m.loading = true
@@ -238,7 +246,7 @@ func (m Model) View() tea.View {
 		b.WriteString(t.text.Bold(true).Render("Google Search sources") + "\n\n")
 		if m.provider == nil {
 			b.WriteString(t.muted.Render("Gemini · Not configured") + "\n")
-			b.WriteString(t.muted.Render("Set GEMINI_API_KEY before starting TGSearch."))
+			b.WriteString(t.muted.Render("Run: tgsearch auth set."))
 		} else {
 			b.WriteString(t.success.Render("● ") + t.text.Render(m.provider.Name()+" · Ready"))
 			b.WriteString("\n" + t.muted.Render("Google Search runs as a built-in Gemini tool."))
@@ -258,9 +266,9 @@ func (m Model) View() tea.View {
 		b.WriteString(t.text.Bold(true).Render("Settings") + "\n\n")
 		b.WriteString(t.muted.Render("AI provider: Google Gemini"))
 		b.WriteString("\n" + t.muted.Render("Search provider: Google Search grounding"))
-		b.WriteString("\n" + t.muted.Render("Credential source: GEMINI_API_KEY environment variable"))
+		b.WriteString("\n" + t.muted.Render("Credential source: Linux Secret Service"))
 		b.WriteString("\n" + t.muted.Render("Model: gemini-3.8-flash"))
-		b.WriteString("\n" + t.muted.Render("Persistent Secret Service integration is planned for Stage 3."))
+		b.WriteString("\n" + t.muted.Render("Manage credentials with: tgsearch auth set / status / remove"))
 	}
 
 	b.WriteString("\n\n")

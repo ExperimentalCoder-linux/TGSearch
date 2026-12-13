@@ -31,7 +31,7 @@ go build -o tgsearch ./cmd/tgsearch
 - Tab / Right: next section
 - Shift+Tab / Left: previous section
 - Enter: submit (provider integration is not implemented yet)
-- Q / Ctrl+C: quit
+- Esc / Ctrl+C: quit
 
 ## Development stages
 

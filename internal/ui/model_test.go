@@ -10,16 +10,16 @@ import (
 )
 
 type fakeProvider struct {
-	results []search.Result
-	err     error
-	query   string
+	response search.Response
+	err      error
+	query    string
 }
 
-func (f *fakeProvider) Name() string { return "Test Search" }
+func (f *fakeProvider) Name() string { return "Test Gemini" }
 
-func (f *fakeProvider) Search(_ context.Context, query string) ([]search.Result, error) {
+func (f *fakeProvider) Search(_ context.Context, query string) (search.Response, error) {
 	f.query = query
-	return f.results, f.err
+	return f.response, f.err
 }
 
 func press(code rune, text string) tea.KeyPressMsg {
@@ -34,9 +34,7 @@ func TestNewModelDefaults(t *testing.T) {
 	if m.status == "" {
 		t.Fatal("expected initial status")
 	}
-
-	view := m.View()
-	if !view.AltScreen {
+	if !m.View().AltScreen {
 		t.Fatal("expected full-screen alternate terminal buffer")
 	}
 }
@@ -81,9 +79,15 @@ func TestSearchInputAndUnicodeBackspace(t *testing.T) {
 	}
 }
 
-func TestEnterRunsProviderSearch(t *testing.T) {
+func TestEnterRunsGroundedSearch(t *testing.T) {
 	provider := &fakeProvider{
-		results: []search.Result{{Title: "Go", URL: "https://go.dev", Domain: "go.dev"}},
+		response: search.Response{
+			Answer: "Go is an open-source programming language.",
+			Citations: []search.Citation{
+				{Title: "The Go Programming Language", URL: "https://go.dev/"},
+			},
+			Queries: []string{"Go programming language"},
+		},
 	}
 	m := New(provider)
 	m.query = "golang"
@@ -107,8 +111,8 @@ func TestEnterRunsProviderSearch(t *testing.T) {
 	if m.loading {
 		t.Fatal("expected loading state to clear")
 	}
-	if len(m.results) != 1 || m.results[0].Title != "Go" {
-		t.Fatalf("unexpected results: %#v", m.results)
+	if m.response.Answer == "" || len(m.response.Citations) != 1 {
+		t.Fatalf("unexpected Gemini response: %#v", m.response)
 	}
 	if provider.query != "golang" {
 		t.Fatalf("provider received query %q", provider.query)
@@ -128,7 +132,7 @@ func TestSearchFailureUpdatesStatus(t *testing.T) {
 	if m.loading {
 		t.Fatal("expected loading state to clear after failure")
 	}
-	if m.status == "" || m.status == "Searching Brave Search..." {
+	if m.status == "" || m.status == "Searching Google · asking Gemini..." {
 		t.Fatalf("expected failure status, got %q", m.status)
 	}
 }

@@ -1,6 +1,7 @@
 package brave
 
 import (
+	"github.com/ExperimentalCoder-linux/TGSearch/internal/search"
 	"context"
 	"errors"
 	"io"
@@ -83,8 +84,8 @@ func TestSearchRejectsMissingAPIKeyBeforeNetwork(t *testing.T) {
 	})
 
 	_, err := client.Search(context.Background(), "golang")
-	if !errors.Is(err, ErrMissingAPIKey) {
-		t.Fatalf("expected ErrMissingAPIKey, got %v", err)
+	if !errors.Is(err, search.ErrMissingAPIKey) {
+		t.Fatalf("expected search.ErrMissingAPIKey, got %v", err)
 	}
 }
 
@@ -93,9 +94,9 @@ func TestSearchMapsAuthenticationAndRateLimitErrors(t *testing.T) {
 		status int
 		want   error
 	}{
-		{http.StatusUnauthorized, ErrInvalidAPIKey},
-		{http.StatusForbidden, ErrAccessDenied},
-		{http.StatusTooManyRequests, ErrRateLimited},
+		{http.StatusUnauthorized, search.ErrInvalidAPIKey},
+		{http.StatusForbidden, search.ErrAccessDenied},
+		{http.StatusTooManyRequests, search.ErrRateLimited},
 	}
 
 	for _, tc := range cases {
@@ -113,7 +114,7 @@ func TestSearchMapsAuthenticationAndRateLimitErrors(t *testing.T) {
 func TestSearchRejectsInvalidQuery(t *testing.T) {
 	client := New("test-secret", nil)
 	_, err := client.Search(context.Background(), strings.Repeat("x", maxQueryLength+1))
-	if !errors.Is(err, ErrInvalidQuery) {
-		t.Fatalf("expected ErrInvalidQuery, got %v", err)
+	if !errors.Is(err, search.ErrInvalidQuery) {
+		t.Fatalf("expected search.ErrInvalidQuery, got %v", err)
 	}
 }

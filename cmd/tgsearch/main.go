@@ -7,14 +7,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/ExperimentalCoder-linux/TGSearch/internal/search"
-	"github.com/ExperimentalCoder-linux/TGSearch/internal/search/brave"
+	"github.com/ExperimentalCoder-linux/TGSearch/internal/search/gemini"
 	"github.com/ExperimentalCoder-linux/TGSearch/internal/ui"
 )
 
 func main() {
 	var provider search.Provider
-	if apiKey := strings.TrimSpace(os.Getenv("BRAVE_API_KEY")); apiKey != "" {
-		provider = brave.New(apiKey, nil)
+	if apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); apiKey != "" {
+		provider = gemini.New(apiKey, nil)
 	}
 
 	program := tea.NewProgram(ui.New(provider))

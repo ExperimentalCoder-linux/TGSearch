@@ -2,16 +2,21 @@ package search
 
 import "context"
 
-// Result is a normalized web result independent of the search provider.
-type Result struct {
-	Title       string
-	URL         string
-	Description string
-	Domain      string
+// Citation is a source returned by Google's grounded response.
+type Citation struct {
+	Title string
+	URL   string
 }
 
-// Provider is implemented by each external search service.
+// Response contains Gemini's answer and the web sources used to ground it.
+type Response struct {
+	Answer     string
+	Citations []Citation
+	Queries    []string
+}
+
+// Provider is implemented by each search-capable AI provider.
 type Provider interface {
 	Name() string
-	Search(ctx context.Context, query string) ([]Result, error)
+	Search(ctx context.Context, query string) (Response, error)
 }
